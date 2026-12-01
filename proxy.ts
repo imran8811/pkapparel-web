@@ -11,31 +11,20 @@ const ACCOUNT_PATHS = ["/account", "/checkout", "/samples/order"];
 
 /*
  * Countries whose visitors get "not available in your region" instead of the site (owner decision, 2026-10-29).
- * BLOCKED_COUNTRIES (comma-separated ISO codes, e.g. "IN,CN,BD,NP") replaces this list without a code change.
+ * BLOCKED_COUNTRIES (comma-separated ISO codes, e.g. "PK,IN,CN,BD,NP") replaces this list without a code change.
  * The country comes from the host: Vercel's x-vercel-ip-country, or Cloudflare's cf-ipcountry if it sits in front.
- * Locally there is no such header, so nothing is blocked (see DEV_VISITOR_COUNTRY below).
+ * Locally there is no such header, so nothing is blocked.
  */
-const DEFAULT_BLOCKED_COUNTRIES = ["IN", "CN", "BD"];
+const DEFAULT_BLOCKED_COUNTRIES = ["PK", "IN", "CN", "BD"];
+const blockedCountries = new Set(
+  (process.env.BLOCKED_COUNTRIES?.trim() ? process.env.BLOCKED_COUNTRIES.split(",") : DEFAULT_BLOCKED_COUNTRIES)
+    .map((code) => code.trim().toUpperCase())
+    .filter(Boolean),
+);
 
 /*
- * Countries whose visitors see only the retail page, /retail (owner decision, 2026-12-01): every other address sends
- * them there, and everyone else is sent from /retail to the home page. RETAIL_COUNTRIES (comma-separated ISO codes)
- * replaces this list. A retail country is never blocked, even when BLOCKED_COUNTRIES lists it too.
- */
-const DEFAULT_RETAIL_COUNTRIES = ["PK"];
-
-function countryList(value: string | undefined, fallback: string[]): Set<string> {
-  return new Set(
-    (value?.trim() ? value.split(",") : fallback).map((code) => code.trim().toUpperCase()).filter(Boolean),
-  );
-}
-
-const blockedCountries = countryList(process.env.BLOCKED_COUNTRIES, DEFAULT_BLOCKED_COUNTRIES);
-const retailCountries = countryList(process.env.RETAIL_COUNTRIES, DEFAULT_RETAIL_COUNTRIES);
-
-/*
- * Never blocked or sent elsewhere: the admin panel (staff work from the factory), the API's cache refresh, the
- * /uploads proxy and the files search engines read.
+ * Never blocked: the admin panel (staff work from the factory), the API's cache refresh, the /uploads proxy
+ * and the files search engines read.
  */
 const UNBLOCKED_PREFIXES = ["/admin", "/api/", "/uploads/"];
 const UNBLOCKED_PATHS = [
@@ -56,36 +45,11 @@ const UNBLOCKED_PATHS = [
 const CRAWLERS =
   /googlebot|google-inspectiontool|googleother|storebot-google|adsbot-google|mediapartners-google|apis-google|bingbot|adidxbot|bingpreview|msnbot|duckduckbot|yandex(bot|images)|baiduspider|applebot|slurp|petalbot|facebookexternalhit|linkedinbot|twitterbot|whatsapp/i;
 
-/**
- * The visitor's country. In development only, DEV_VISITOR_COUNTRY (e.g. in .env.local) stands in for the host's
- * header, to try the retail page or the block locally.
- */
-function visitorCountry(request: NextRequest): string | undefined {
-  const header = request.headers.get("x-vercel-ip-country") ?? request.headers.get("cf-ipcountry");
-  const country = header ?? (process.env.NODE_ENV === "development" ? process.env.DEV_VISITOR_COUNTRY : undefined);
-  return country?.trim().toUpperCase() || undefined;
-}
-
-/**
- * Blocks or redirects a visitor by country: retail countries stay on /retail, blocked countries get the 403 page,
- * and everyone else is kept out of /retail. Returns null when the visitor may see the page they asked for.
- */
-function routeByCountry(request: NextRequest, pathname: string): NextResponse | null {
-  if (UNBLOCKED_PATHS.includes(pathname) || UNBLOCKED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
-  const country = visitorCountry(request);
-  if (!country || CRAWLERS.test(request.headers.get("user-agent") ?? "")) return null;
-
-  const onRetail = matches(pathname, "/retail");
-  if (retailCountries.has(country)) return onRetail ? null : countryRedirect(request, "/retail");
-  if (blockedCountries.has(country)) return blockedResponse();
-  return onRetail ? countryRedirect(request, "/") : null;
-}
-
-/** Temporary and never cached: the next visitor to the same address may be in another country. */
-function countryRedirect(request: NextRequest, path: string) {
-  const response = NextResponse.redirect(new URL(path, request.url), 307);
-  response.headers.set("Cache-Control", "private, no-store");
-  return response;
+function isBlocked(request: NextRequest, pathname: string) {
+  if (UNBLOCKED_PATHS.includes(pathname) || UNBLOCKED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return false;
+  const country = (request.headers.get("x-vercel-ip-country") ?? request.headers.get("cf-ipcountry"))?.toUpperCase();
+  if (!country || !blockedCountries.has(country)) return false;
+  return !CRAWLERS.test(request.headers.get("user-agent") ?? "");
 }
 
 /*
@@ -129,8 +93,7 @@ const matches = (pathname: string, base: string) => pathname === base || pathnam
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  const routed = routeByCountry(request, pathname);
-  if (routed) return routed;
+  if (isBlocked(request, pathname)) return blockedResponse();
 
   if (matches(pathname, "/admin")) {
     if (PUBLIC_ADMIN_PATHS.includes(pathname) || request.cookies.has("pk_admin")) return NextResponse.next();
