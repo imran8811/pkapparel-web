@@ -161,9 +161,7 @@ function accountToBuyer(customer: AdminCustomerDetail): { customerId: number; bu
   const address = customer.addresses.find((a) => a.is_default) ?? customer.addresses[0];
   const lines = address
     ? [address.line1, address.line2, [address.postal_code, address.city].filter(Boolean).join(" ") + (address.state ? `, ${address.state}` : "")].filter(Boolean)
-    : customer.city
-      ? [customer.city]
-      : [];
+    : [];
   return {
     customerId: customer.id,
     buyer: {

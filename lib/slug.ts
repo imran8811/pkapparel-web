@@ -1,6 +1,6 @@
 /*
  * Web addresses made from names, the way the API makes them (App\Core\Text::slug and styleSlug), so the admin's style
- * and listing forms can show the address while the name and style no. are typed.
+ * forms can show the address while the name and style no. are typed.
  */
 
 /** Letters the API's transliteration (Latin-ASCII) writes as other letters, which Unicode does not split up. */
@@ -20,33 +20,33 @@ export function slugify(text: string, maxLength = 190): string {
     .replace(/-+$/, "");
 }
 
-/** What a style's or listing's web address is made from. */
+/** What a style's web address is made from. */
 export type AddressParts = { name: string; styleNo: string };
 
 /**
- * "men-s-sky-blue-stretch-jeans-1051": the name's address, then `suffix` (a stock listing's color, when its address
- * has it), then the style no.'s, as the API's Text::styleSlug makes it. Empty without a name.
+ * "men-s-sky-blue-stretch-jeans-1051": the name's address, then the style no.'s, as the API's Text::styleSlug makes
+ * it. Empty without a name.
  */
-export function styleAddress({ name, styleNo }: AddressParts, suffix = ""): string {
+export function styleAddress({ name, styleNo }: AddressParts): string {
   const number = slugify(styleNo);
-  const tail = `${suffix}${number ? `-${number}` : ""}`;
+  const tail = number ? `-${number}` : "";
   const slug = slugify(name, 190 - tail.length);
   return slug === "" ? "" : `${slug}${tail}`;
 }
 
-/** A saved style or listing: what its address was made from, and the address it has (made from them or not). */
+/** A saved style: what its address was made from, and the address it has (made from them or not). */
 export type SavedAddress = AddressParts & { address: string };
 
 /** The web address the name and style no. give; for the saved ones, the saved address, whatever it is. */
-export function nameAddress(parts: AddressParts, saved: SavedAddress | null = null, suffix = ""): string {
+export function nameAddress(parts: AddressParts, saved: SavedAddress | null = null): string {
   const same = saved && saved.address !== "" && slugify(parts.name) === slugify(saved.name) && slugify(parts.styleNo) === slugify(saved.styleNo);
-  return same ? saved.address : styleAddress(parts, suffix);
+  return same ? saved.address : styleAddress(parts);
 }
 
 /**
  * The web address once the name or style no. changed: what they give now, while it was empty or what they gave
  * before. An address staff typed themselves stays.
  */
-export function addressFor(address: string, before: AddressParts, after: AddressParts, saved: SavedAddress | null = null, suffix = ""): string {
-  return address === "" || address === nameAddress(before, saved, suffix) ? nameAddress(after, saved, suffix) : address;
+export function addressFor(address: string, before: AddressParts, after: AddressParts, saved: SavedAddress | null = null): string {
+  return address === "" || address === nameAddress(before, saved) ? nameAddress(after, saved) : address;
 }

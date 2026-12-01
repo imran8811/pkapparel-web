@@ -1,7 +1,7 @@
 /**
- * A list's items in groups, each shown under a heading (the admin's stock and shop lists by category, owner request
- * 2026-11-18). The groups are sorted by `compare` applied to their first items (groups it ranks the same keep the order
- * they come in), and each group's items keep their order (the newest first).
+ * A list's items in groups, each shown under a heading (the admin's shop lists by category, owner request 2026-11-18).
+ * The groups are sorted by `compare` applied to their first items (groups it ranks the same keep the order they come
+ * in), and each group's items keep their order (the newest first).
  */
 export function inGroups<T>(items: readonly T[], keyOf: (item: T) => string, compare: (a: T, b: T) => number): { key: string; items: T[] }[] {
   const groups = new Map<string, T[]>();

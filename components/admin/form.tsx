@@ -32,18 +32,18 @@ export function useAdminForm() {
 }
 
 /**
- * The Name, Style no. and Web address fields of a style or listing: the address is made from the name and style no. as
- * they are typed ("men-s-sky-blue-stretch-jeans-1051") and follows every change of them, until staff type an address
- * of their own (clearing it makes it follow again). In an edit form (`saved`), it starts from the saved address, which
- * comes back if the saved name and style no. do; `suffix` comes after the name (a stock listing's color).
+ * The Name, Style no. and Web address fields of a style: the address is made from the name and style no. as they are
+ * typed ("men-s-sky-blue-stretch-jeans-1051") and follows every change of them, until staff type an address of their
+ * own (clearing it makes it follow again). In an edit form (`saved`), it starts from the saved address, which comes
+ * back if the saved name and style no. do.
  */
-export function useNameAndAddress(initial: AddressParts & { address: string }, saved: boolean, suffix = "") {
+export function useNameAndAddress(initial: AddressParts & { address: string }, saved: boolean) {
   const [original] = useState<SavedAddress | null>(() => (saved ? initial : null));
-  const [fields, setFields] = useState(() => ({ ...initial, address: initial.address || nameAddress(initial, null, suffix) }));
+  const [fields, setFields] = useState(() => ({ ...initial, address: initial.address || nameAddress(initial, null) }));
   const change = (next: Partial<AddressParts>) =>
     setFields((current) => {
       const parts = { name: next.name ?? current.name, styleNo: next.styleNo ?? current.styleNo };
-      return { ...parts, address: addressFor(current.address, current, parts, original, suffix) };
+      return { ...parts, address: addressFor(current.address, current, parts, original) };
     });
   return {
     ...fields,

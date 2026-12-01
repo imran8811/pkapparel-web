@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   AwardIcon,
   BadgePlusIcon,
-  ChartColumnIcon,
   FactoryIcon,
   FileTextIcon,
   FolderTreeIcon,
@@ -19,7 +18,6 @@ import {
   LayoutDashboardIcon,
   MessageSquareQuoteIcon,
   NewspaperIcon,
-  PackageIcon,
   ReceiptTextIcon,
   ScrollTextIcon,
   BanknoteIcon,
@@ -61,14 +59,6 @@ const SECTIONS: { title?: string; items: NavItem[] }[] = [
     ],
   },
   {
-    title: "Stock",
-    items: [
-      { href: "/admin/stock", label: "Stock listings", icon: PackageIcon, area: "content" },
-      { href: "/admin/stock/categories", label: "Stock categories", icon: FolderTreeIcon, area: "content" },
-      { href: "/admin/stock/report", label: "Stock report", icon: ChartColumnIcon, area: "stock_report" },
-    ],
-  },
-  {
     title: "Website",
     items: [
       { href: "/admin/blog", label: "Blog", icon: NewspaperIcon, area: "content" },
@@ -92,7 +82,7 @@ const SECTIONS: { title?: string; items: NavItem[] }[] = [
 
 export function NavLinks({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   const pathname = usePathname();
-  // The most specific item for the address: /admin/stock/report is the stock report, not the stock listings.
+  // The most specific item for the address: its own page or a page below it, the longest match first.
   const current = SECTIONS.flatMap((section) => section.items)
     .filter((item) => (item.href === "/admin" ? pathname === "/admin" : pathname === item.href || pathname.startsWith(`${item.href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;

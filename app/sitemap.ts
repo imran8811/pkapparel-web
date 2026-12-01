@@ -3,8 +3,6 @@ import { getProducts, getShopPages } from "@/lib/catalog";
 import { getPosts } from "@/lib/content";
 import { absoluteUrl } from "@/lib/seo";
 import { productUrl } from "@/lib/shop";
-import { DEFAULT_STOCK_SEGMENT, stockUrl } from "@/lib/stock";
-import { getStockDepartments, getStockStyles } from "@/lib/stock-catalog";
 
 const PAGES: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
@@ -25,32 +23,11 @@ const PAGES: { path: string; priority: number }[] = [
   { path: "/cookies", priority: 0.2 },
 ];
 
-const STOCK_PAGES: { path: string; priority: number }[] = [
-  { path: "/stock", priority: 0.9 },
-  { path: "/stock/how-to-order", priority: 0.6 },
-  { path: "/stock/contact", priority: 0.5 },
-  { path: "/stock/terms", priority: 0.2 },
-  { path: "/stock/privacy", priority: 0.2 },
-];
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [posts, categories, { items: products }, stock, stockDepartments] = await Promise.all([
-    getPosts(100),
-    getShopPages(),
-    getProducts(),
-    getStockStyles(),
-    getStockDepartments(),
-  ]);
+  const [posts, categories, { items: products }] = await Promise.all([getPosts(100), getShopPages(), getProducts()]);
 
   return [
     ...PAGES.map((page) => ({ url: absoluteUrl(page.path), priority: page.priority })),
-    // The stock pages (only reachable from the stock countries, but crawlers may index them: owner decision 2026-11-09).
-    ...STOCK_PAGES.map((page) => ({ url: absoluteUrl(page.path), priority: page.priority })),
-    // The departments with styles shown; the men's are /stock itself (listed above).
-    ...stockDepartments
-      .filter((department) => department.slug !== DEFAULT_STOCK_SEGMENT && department.styles > 0)
-      .map((department) => ({ url: absoluteUrl(department.href), priority: 0.8 })),
-    ...stock.map((style) => ({ url: absoluteUrl(stockUrl(style.segment, style.slug)), priority: 0.7 })),
     // Shop pages without styles online are "made to order" pages, kept out of search results.
     ...categories
       .filter((category) => category.style_count > 0)

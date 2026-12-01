@@ -20,8 +20,6 @@ const ACCESS = {
   invoices: ["admin", "sales"],
   /** Quotations: styles costed per piece, the buyer's PDF and the costing sheet. */
   quotations: ["admin", "sales"],
-  /** The stock report (stock on hand, its value and sales): editors manage the stock, sales staff sell it. */
-  stock_report: ["admin", "editor", "sales"],
   /** Shipping rates and add-ons (prices used at checkout). */
   commerce: ["admin", "sales"],
   settings: ["admin"],

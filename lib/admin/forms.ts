@@ -1,25 +1,23 @@
 /** Form helpers are shared with the public site: see lib/forms.ts. */
-import { jsonList, number, text } from "@/lib/forms";
+import { jsonList, text } from "@/lib/forms";
 
 export * from "@/lib/forms";
 
 /**
- * The first color of a new style or listing, from its "color_*" fields (FirstColorPanel), saved with it by the API,
+ * The first color of a new style, from its "color_*" fields (FirstColorPanel), saved with it by the API,
  * which makes its code. Undefined when it was left empty (the add forms ask for it: see firstColorProblems).
  */
 export function firstColor(form: FormData): Record<string, unknown> | undefined {
   const color = {
     name: text(form, "color_name"),
     images: jsonList<{ path: string; alt: string }>(form, "color_images"),
-    ...(form.has("color_sets_in_stock") ? { sets_in_stock: number(form, "color_sets_in_stock") } : {}),
   };
-  const filled = color.name !== "" || color.images.length > 0 || Boolean(color.sets_in_stock);
-  return filled ? color : undefined;
+  return color.name !== "" || color.images.length > 0 ? color : undefined;
 }
 
 /**
- * What the add forms still need before a new style or listing can be shown at once (it is created shown, and a shown
- * one needs a color with a photo): null when the color's name and a photo are there.
+ * What the add form still needs before a new style can be shown at once (it is created shown, and a shown one needs
+ * a color with a photo): null when the color's name and a photo are there.
  */
 export function firstColorProblems(form: FormData): Record<string, string> | null {
   const problems: Record<string, string> = {

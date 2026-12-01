@@ -6,10 +6,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * These are only shortcuts; the real check is the API, which validates the token on every call.
  */
 const PUBLIC_ADMIN_PATHS = ["/admin/login", "/admin/session-ended"];
-const PUBLIC_ACCOUNT_PATHS = ["/account/session-ended", "/stock/account/session-ended"];
+const PUBLIC_ACCOUNT_PATHS = ["/account/session-ended"];
 const ACCOUNT_PATHS = ["/account", "/checkout", "/samples/order"];
-/** The stock pages' account and checkout: their login page is /stock/login. */
-const STOCK_ACCOUNT_PATHS = ["/stock/account", "/stock/checkout"];
 
 /*
  * Countries whose visitors get "not available in your region" instead of the site (owner decision, 2026-10-29).
@@ -20,11 +18,11 @@ const STOCK_ACCOUNT_PATHS = ["/stock/account", "/stock/checkout"];
 const DEFAULT_BLOCKED_COUNTRIES = ["IN", "CN", "BD"];
 
 /*
- * Countries whose visitors see only the stock pages (owner decision, 2026-11-09): every other address sends them to
- * /stock, and everyone else is sent from /stock to the wholesale shop. STOCK_COUNTRIES (comma-separated ISO codes)
- * replaces this list. A stock country is never blocked, even when BLOCKED_COUNTRIES lists it too.
+ * Countries whose visitors see only the retail page, /retail (owner decision, 2026-12-01): every other address sends
+ * them there, and everyone else is sent from /retail to the home page. RETAIL_COUNTRIES (comma-separated ISO codes)
+ * replaces this list. A retail country is never blocked, even when BLOCKED_COUNTRIES lists it too.
  */
-const DEFAULT_STOCK_COUNTRIES = ["PK"];
+const DEFAULT_RETAIL_COUNTRIES = ["PK"];
 
 function countryList(value: string | undefined, fallback: string[]): Set<string> {
   return new Set(
@@ -33,7 +31,7 @@ function countryList(value: string | undefined, fallback: string[]): Set<string>
 }
 
 const blockedCountries = countryList(process.env.BLOCKED_COUNTRIES, DEFAULT_BLOCKED_COUNTRIES);
-const stockCountries = countryList(process.env.STOCK_COUNTRIES, DEFAULT_STOCK_COUNTRIES);
+const retailCountries = countryList(process.env.RETAIL_COUNTRIES, DEFAULT_RETAIL_COUNTRIES);
 
 /*
  * Never blocked or sent elsewhere: the admin panel (staff work from the factory), the API's cache refresh, the
@@ -60,7 +58,7 @@ const CRAWLERS =
 
 /**
  * The visitor's country. In development only, DEV_VISITOR_COUNTRY (e.g. in .env.local) stands in for the host's
- * header, to try the stock pages or the block locally.
+ * header, to try the retail page or the block locally.
  */
 function visitorCountry(request: NextRequest): string | undefined {
   const header = request.headers.get("x-vercel-ip-country") ?? request.headers.get("cf-ipcountry");
@@ -69,18 +67,18 @@ function visitorCountry(request: NextRequest): string | undefined {
 }
 
 /**
- * Blocks or redirects a visitor by country: stock countries stay within /stock, blocked countries get the 403 page,
- * and everyone else is kept out of /stock. Returns null when the visitor may see the page they asked for.
+ * Blocks or redirects a visitor by country: retail countries stay on /retail, blocked countries get the 403 page,
+ * and everyone else is kept out of /retail. Returns null when the visitor may see the page they asked for.
  */
 function routeByCountry(request: NextRequest, pathname: string): NextResponse | null {
   if (UNBLOCKED_PATHS.includes(pathname) || UNBLOCKED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
   const country = visitorCountry(request);
   if (!country || CRAWLERS.test(request.headers.get("user-agent") ?? "")) return null;
 
-  const inStock = matches(pathname, "/stock");
-  if (stockCountries.has(country)) return inStock ? null : countryRedirect(request, "/stock");
+  const onRetail = matches(pathname, "/retail");
+  if (retailCountries.has(country)) return onRetail ? null : countryRedirect(request, "/retail");
   if (blockedCountries.has(country)) return blockedResponse();
-  return inStock ? countryRedirect(request, "/wholesale-shop") : null;
+  return onRetail ? countryRedirect(request, "/") : null;
 }
 
 /** Temporary and never cached: the next visitor to the same address may be in another country. */
@@ -141,10 +139,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  const stockAccount = STOCK_ACCOUNT_PATHS.some((base) => matches(pathname, base));
-  if (!stockAccount && !ACCOUNT_PATHS.some((base) => matches(pathname, base))) return NextResponse.next();
+  if (!ACCOUNT_PATHS.some((base) => matches(pathname, base))) return NextResponse.next();
   if (PUBLIC_ACCOUNT_PATHS.includes(pathname) || request.cookies.has("pk_session")) return NextResponse.next();
-  const login = new URL(stockAccount ? "/stock/login" : "/login", request.url);
+  const login = new URL("/login", request.url);
   login.searchParams.set("next", pathname + search);
   return NextResponse.redirect(login);
 }

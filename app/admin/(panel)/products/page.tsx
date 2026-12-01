@@ -137,7 +137,7 @@ function ProductRow({ product, category }: { product: AdminProductSummary; categ
           {product.style_no ? ` · ${product.style_no}` : ""}
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground">Added {formatDay(product.created_at)}</p>
-        {/* On a phone the pills go under the name, which then has room (as in the stock list). */}
+        {/* On a phone the pills go under the name, which then has room. */}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">
           <StatusPills product={product} />
         </div>
