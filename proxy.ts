@@ -10,12 +10,19 @@ const PUBLIC_ACCOUNT_PATHS = ["/account/session-ended"];
 const ACCOUNT_PATHS = ["/account", "/checkout", "/samples/order"];
 
 /*
- * Countries whose visitors get "not available in your region" instead of the site (owner decision, 2026-10-29).
- * BLOCKED_COUNTRIES (comma-separated ISO codes, e.g. "PK,IN,CN,BD,NP") replaces this list without a code change.
- * The country comes from the host: Vercel's x-vercel-ip-country, or Cloudflare's cf-ipcountry if it sits in front.
- * Locally there is no such header, so nothing is blocked.
+ * Visitors from Pakistan are sent to the retail shop instead of the site (owner decision, 2026-12-02). This comes
+ * before BLOCKED_COUNTRIES below, so PK in that list changes nothing.
  */
-const DEFAULT_BLOCKED_COUNTRIES = ["PK", "IN", "CN", "BD"];
+const RETAIL_SHOP_COUNTRY = "PK";
+const RETAIL_SHOP_URL = "https://www.retail.pkapparel.com/";
+
+/*
+ * Countries whose visitors get "not available in your region" instead of the site (owner decision, 2026-10-29).
+ * BLOCKED_COUNTRIES (comma-separated ISO codes, e.g. "IN,CN,BD,NP") replaces this list without a code change.
+ * The country comes from the host: Vercel's x-vercel-ip-country, or Cloudflare's cf-ipcountry if it sits in front.
+ * Locally there is no such header, so nothing is blocked or redirected.
+ */
+const DEFAULT_BLOCKED_COUNTRIES = ["IN", "CN", "BD"];
 const blockedCountries = new Set(
   (process.env.BLOCKED_COUNTRIES?.trim() ? process.env.BLOCKED_COUNTRIES.split(",") : DEFAULT_BLOCKED_COUNTRIES)
     .map((code) => code.trim().toUpperCase())
@@ -23,8 +30,8 @@ const blockedCountries = new Set(
 );
 
 /*
- * Never blocked: the admin panel (staff work from the factory), the API's cache refresh, the /uploads proxy
- * and the files search engines read.
+ * Never blocked or sent to the retail shop: the admin panel (staff work from the factory), the API's cache refresh,
+ * the /uploads proxy and the files search engines read.
  */
 const UNBLOCKED_PREFIXES = ["/admin", "/api/", "/uploads/"];
 const UNBLOCKED_PATHS = [
@@ -45,11 +52,13 @@ const UNBLOCKED_PATHS = [
 const CRAWLERS =
   /googlebot|google-inspectiontool|googleother|storebot-google|adsbot-google|mediapartners-google|apis-google|bingbot|adidxbot|bingpreview|msnbot|duckduckbot|yandex(bot|images)|baiduspider|applebot|slurp|petalbot|facebookexternalhit|linkedinbot|twitterbot|whatsapp/i;
 
-function isBlocked(request: NextRequest, pathname: string) {
-  if (UNBLOCKED_PATHS.includes(pathname) || UNBLOCKED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return false;
+/** What the visitor gets instead of the page: the retail shop, "not available", or null for the page itself. */
+function restriction(request: NextRequest, pathname: string): "retail" | "blocked" | null {
+  if (UNBLOCKED_PATHS.includes(pathname) || UNBLOCKED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
   const country = (request.headers.get("x-vercel-ip-country") ?? request.headers.get("cf-ipcountry"))?.toUpperCase();
-  if (!country || !blockedCountries.has(country)) return false;
-  return !CRAWLERS.test(request.headers.get("user-agent") ?? "");
+  const kind = country === RETAIL_SHOP_COUNTRY ? "retail" : country && blockedCountries.has(country) ? "blocked" : null;
+  if (kind === null || CRAWLERS.test(request.headers.get("user-agent") ?? "")) return null;
+  return kind;
 }
 
 /*
@@ -88,12 +97,24 @@ function blockedResponse() {
   });
 }
 
+/*
+ * To the shop's home page, as its pages differ from these. Temporary and never cached: the next visitor to the
+ * same URL may be in another country. 302, so a form sent from a page opened earlier arrives as a plain visit.
+ */
+function retailShopRedirect() {
+  const response = NextResponse.redirect(RETAIL_SHOP_URL, 302);
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
 const matches = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + "/");
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (isBlocked(request, pathname)) return blockedResponse();
+  const restricted = restriction(request, pathname);
+  if (restricted === "retail") return retailShopRedirect();
+  if (restricted === "blocked") return blockedResponse();
 
   if (matches(pathname, "/admin")) {
     if (PUBLIC_ADMIN_PATHS.includes(pathname) || request.cookies.has("pk_admin")) return NextResponse.next();
