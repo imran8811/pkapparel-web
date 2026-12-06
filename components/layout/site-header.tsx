@@ -13,7 +13,8 @@ export function SiteHeader({ site, sections }: { site: Site; sections: ShopSecti
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-cotton-50/85 backdrop-blur-md supports-[backdrop-filter]:bg-cotton-50/70">
       <Container className="flex h-16 items-center gap-4 lg:h-[72px]">
-        <Logo />
+        {/* From 1024 to 1279px the full menu (with the Stock link) needs the tagline's room. */}
+        <Logo taglineClassName="lg:hidden xl:block" />
         <MainNav moq={site.commerce.moq_per_color} sections={sections} className="ml-4 hidden lg:flex xl:ml-8" />
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">

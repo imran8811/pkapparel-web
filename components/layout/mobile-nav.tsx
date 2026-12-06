@@ -8,7 +8,7 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { whatsappUrl } from "@/lib/links";
-import { mainLinks, manufacturingLinks, shopUrl } from "@/lib/nav";
+import { mainLinks, manufacturingLinks, shopUrl, stockLink } from "@/lib/nav";
 import type { ShopSections } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +59,17 @@ export function MobileNav({ whatsapp, sections, className }: { whatsapp: string;
                 </Link>
               ))}
             </div>
+            <a
+              href={stockLink.href}
+              onClick={close}
+              className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 transition-colors hover:border-denim-300"
+            >
+              <span className="min-w-0">
+                <span className="font-heading text-lg font-semibold">{stockLink.label}</span>
+                <span className="block text-sm text-muted-foreground">{stockLink.description}</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+            </a>
           </section>
 
           <section>

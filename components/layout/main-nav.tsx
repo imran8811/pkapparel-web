@@ -9,7 +9,7 @@ import {
   NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu";
-import { mainLinks, manufacturingLinks, shopUrl } from "@/lib/nav";
+import { mainLinks, manufacturingLinks, shopUrl, stockLink } from "@/lib/nav";
 import { categoriesIn, type ShopCategory, type ShopSections } from "@/lib/shop";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +86,14 @@ export function MainNav({ moq, sections, className }: { moq: number; sections: S
               </div>
             </div>
           </NavigationMenuContent>
+        </NavigationMenuItem>
+
+        <NavigationMenuItem>
+          <NavigationMenuLink asChild className={cn(navigationMenuTriggerStyle(), triggerClass)}>
+            <a href={stockLink.href} title={stockLink.description}>
+              {stockLink.label}
+            </a>
+          </NavigationMenuLink>
         </NavigationMenuItem>
 
         <NavigationMenuItem>

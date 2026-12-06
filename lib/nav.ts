@@ -15,6 +15,13 @@ export const manufacturingLinks = [
   { href: "/samples", label: "Samples", description: "Check fit, fabric and wash before you order." },
 ] as const;
 
+/**
+ * The stock website: ready jeans sold by set, in rupees, delivered within Pakistan. A project of its own at its own
+ * address (owner decision 2026-12-04), linked from the header; pkapparel.com's old /stock addresses redirect to it
+ * (next.config.ts).
+ */
+export const stockLink = { href: "https://www.stock.pkapparel.com", label: "Stock", description: "Jeans in stock, sold by set" } as const;
+
 export const mainLinks = [
   { href: "/how-to-order", label: "How to order" },
   { href: "/blog", label: "Blog" },

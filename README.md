@@ -63,6 +63,7 @@ This app calls the API only from its server, through `lib/api.ts`, sending the s
   - It is a `beforeFiles` rewrite: otherwise the catch-all page below would answer these URLs.
 - **Old and changed addresses:**
   - `next.config.ts` redirects the old site's fixed URL patterns (old blog addresses, `/user-account` and others).
+  - The stock pages are a separate site since 2026-12-04, `https://www.stock.pkapparel.com` (the `pkapparel-stock` project). `next.config.ts` redirects the old `/stock` addresses there permanently, with the same path without `/stock` (`/stock/men/{style}` → `www.stock.pkapparel.com/men/{style}`). Config redirects run before `proxy.ts`, so they apply to every country. The header links to the stock site (*Stock*, `stockLink` in `lib/nav.ts`; in the phone menu under *Shop by*).
   - Old product links ending in an article number are redirected by the product page.
   - The shop's former boys' and girls' pages (until 2026-10-20) lead to Men and Women from the shop pages themselves (`FORMER_DEPARTMENTS` in `lib/shop.ts`), as long as the shop has no department at that address.
   - Staff manage other redirects in the admin (*Redirects*); changing a style's or post's address adds one there automatically, and so does removing a shop department or category page. They are followed by `findRedirect()` (`lib/redirects.ts`, cache tag `redirects`) in the catch-all page `app/(site)/[...path]` and before the shop and blog pages show "not found".

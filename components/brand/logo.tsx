@@ -32,9 +32,11 @@ type LogoProps = {
   className?: string;
   /** Size of the mark, e.g. "h-14". Defaults to h-11 (44px). */
   markClassName?: string;
+  /** Extra classes for the tagline, e.g. to hide it at a width where space is short. */
+  taglineClassName?: string;
 };
 
-export function Logo({ tone = "dark", showTagline = true, className, markClassName }: LogoProps) {
+export function Logo({ tone = "dark", showTagline = true, className, markClassName, taglineClassName }: LogoProps) {
   const light = tone === "light";
 
   return (
@@ -50,6 +52,7 @@ export function Logo({ tone = "dark", showTagline = true, className, markClassNa
           className={cn(
             "hidden border-l pl-3.5 font-mono text-[9.5px] leading-[1.7] tracking-[0.2em] uppercase sm:block",
             light ? "border-white/20 text-cotton-50/60" : "border-border text-muted-foreground",
+            taglineClassName,
           )}
         >
           Apparel manufacturer

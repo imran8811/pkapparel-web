@@ -82,6 +82,10 @@ const nextConfig: NextConfig = {
       { source: `/jeans-pants/:slug(${OLD_POSTS})`, destination: "/post/:slug", permanent: true },
       { source: "/posts/:slug", destination: "/post/:slug", permanent: true },
       { source: "/denim-manufacturers", destination: "/post/jeans-manufacturers", permanent: true },
+      // The stock pages moved to their own site (owner decision 2026-12-04), with the same addresses without /stock:
+      // /stock/men/{style} → www.stock.pkapparel.com/men/{style}. Before the proxy, so no visitor is sent elsewhere first.
+      { source: "/stock", destination: "https://www.stock.pkapparel.com/", permanent: true },
+      { source: "/stock/:path+", destination: "https://www.stock.pkapparel.com/:path+", permanent: true },
       // The shop's former boys' and girls' pages (until 2026-10-20) lead to Men and Women from the shop pages
       // themselves (FORMER_DEPARTMENTS in lib/shop.ts), so a Boys or Girls department staff add takes its address back.
       // Old product URLs below them (…/girls/jeans-pant/{slug}) are answered by the product page, which finds the style.
