@@ -610,6 +610,32 @@ export type Quotation = {
 
 export type QuotationCounts = Record<"open" | "expired" | "accepted" | "declined", number>;
 
+/**
+ * A product's default values in Admin → Price calculation, as an admin saved them (/v1/admin/price-defaults): rupee
+ * amounts in paisa, decimals as typed. See lib/admin/price-calculation.ts.
+ */
+export type SavedPriceDefaults = {
+  sizes: string[];
+  /** The first of the big sizes; null when every size has the same price. */
+  big_from: string | null;
+  fabric: string | null;
+  fabric_unit: FabricUnit;
+  fabric_rate_cents: number;
+  /** Fabric per piece in the regular sizes, as typed: "1.3". */
+  consumption: string;
+  /** Fabric per piece in the big sizes. */
+  big_consumption: string;
+  extra_label: string | null;
+  profit_type: "percent" | "amount";
+  profit_percent: string | null;
+  profit_cents: number;
+  shipping_cents: number;
+  /** ISO time. */
+  saved_at: string;
+  /** The admin's name. */
+  saved_by: string;
+} & Record<`${QuotationCostKey}_cents`, number>;
+
 export type QuotationDefaults = {
   today: string;
   valid_until: string;

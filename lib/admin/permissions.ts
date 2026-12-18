@@ -20,6 +20,10 @@ const ACCESS = {
   invoices: ["admin", "sales"],
   /** Quotations: styles costed per piece, the buyer's PDF and the costing sheet. */
   quotations: ["admin", "sales"],
+  /** Price calculation: a price per piece from a product's usual sizes and costs. */
+  price_calculation: ["admin", "sales"],
+  /** Saving a product's values as the price calculation's defaults, for all staff. */
+  price_defaults: ["admin"],
   /** Shipping rates and add-ons (prices used at checkout). */
   commerce: ["admin", "sales"],
   settings: ["admin"],
