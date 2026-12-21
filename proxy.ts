@@ -10,7 +10,7 @@ const PUBLIC_ACCOUNT_PATHS = ["/account/session-ended"];
 const ACCOUNT_PATHS = ["/account", "/checkout", "/samples/order"];
 
 /*
- * Countries whose visitors get "not available in your region" instead of the site (owner decision, 2026-10-29).
+ * Countries whose visitors get a page with only the slogan instead of the site (owner decision, 2026-10-29).
  * BLOCKED_COUNTRIES (comma-separated ISO codes, e.g. "PK,IN,CN,BD,NP") replaces this list without a code change.
  * The country comes from the host: Vercel's x-vercel-ip-country, or Cloudflare's cf-ipcountry if it sits in front.
  * Locally there is no such header, so nothing is blocked.
@@ -62,7 +62,7 @@ const BLOCKED_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Not available</title>
+<title>Choose Exceptional. Choose PK Apparel.</title>
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; box-sizing: border-box;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #fafafa; color: #18181b; text-align: center; }
@@ -72,7 +72,7 @@ const BLOCKED_PAGE = `<!doctype html>
 </head>
 <body>
 <main>
-<h1>Not available</h1>
+<h1>Choose Exceptional. Choose PK Apparel.</h1>
 </main>
 </body>
 </html>`;
