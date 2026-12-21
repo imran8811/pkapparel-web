@@ -66,7 +66,7 @@ const BLOCKED_PAGE = `<!doctype html>
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; box-sizing: border-box;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #fafafa; color: #18181b; text-align: center; }
-  h1 { font-size: 1.5rem; margin: 0 0 .75rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .75rem; color: #0048ac; } /* the logo blue, --color-brand in globals.css */
   p { margin: 0; color: #52525b; max-width: 32rem; line-height: 1.5; }
 </style>
 </head>
