@@ -90,15 +90,28 @@ async function send(path: string, { method = "GET", body, query, token, clientIp
   }
   const url = `${API_URL}${path}${search.size > 0 ? `?${search}` : ""}`;
 
-  try {
-    return await fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (cause) {
-    throw new ApiError(503, "api_unreachable", `The PK Apparel API (${API_URL}) could not be reached.`, {}, { cause });
+  /*
+   * The API's server (LiteSpeed on shared hosting) sometimes closes a connection, e.g. a kept-alive one just as it is
+   * reused, or during the burst of requests while the build prerenders the shop ("fetch failed: other side closed").
+   * A GET changes nothing, so it is tried up to three times; other methods once, so nothing is ever saved twice.
+   * A timeout is not retried: the API answering slowly would only make the visitor wait longer.
+   */
+  const attempts = method === "GET" ? 3 : 1;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (cause) {
+      if (attempt < attempts && (cause as Error | null)?.name !== "TimeoutError") {
+        await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+        continue;
+      }
+      throw new ApiError(503, "api_unreachable", `The PK Apparel API (${API_URL}) could not be reached.`, {}, { cause });
+    }
   }
 }
 
