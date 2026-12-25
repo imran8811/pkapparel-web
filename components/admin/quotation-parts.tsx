@@ -30,9 +30,10 @@ const COST_LABELS: Record<(typeof QUOTATION_COST_KEYS)[number], string> = {
   extra: "Extra",
 };
 
-/** "12 oz denim · Indigo · 28–38": what the buyer reads under the style's name. */
+/** "220 gsm pique · Collar: Rib 2×2 · Navy · S–XXL": what the buyer reads under the style's name. */
 function specs(style: QuotationStyle): string {
-  return [style.fabric, style.colors, style.sizes].filter(Boolean).join(" · ");
+  const others = (style.other_fabrics ?? []).filter((other) => other.fabric).map((other) => `${other.part}: ${other.fabric}`);
+  return [style.fabric, ...others, style.colors, style.sizes].filter(Boolean).join(" · ");
 }
 
 /** Each style with its price per piece, how it was made (cost, profit), and the full breakdown on request. */
@@ -46,10 +47,24 @@ export function QuotationStyles({ quotation }: { quotation: Quotation }) {
       <ol className="grid gap-3">
         {styles.map((style, index) => {
           const share = profitShare(style.profit_cents, style.cost_cents);
+          const others = style.other_fabrics ?? [];
           const lines = [
             ...(style.fabric_cost_cents > 0
-              ? [{ label: "Fabric", note: `${rupees(style.fabric_rate_cents)} per ${style.fabric_unit} × ${style.fabric_consumption} ${style.fabric_unit}`, cents: style.fabric_cost_cents }]
+              ? [
+                  {
+                    label: others.length > 0 ? "Body fabric" : "Fabric",
+                    note: `${rupees(style.fabric_rate_cents)} per ${style.fabric_unit} × ${style.fabric_consumption} ${style.fabric_unit}`,
+                    cents: style.fabric_cost_cents,
+                  },
+                ]
               : []),
+            ...others
+              .filter((other) => other.cost_cents > 0)
+              .map((other) => ({
+                label: other.part,
+                note: [other.fabric, `${rupees(other.rate_cents)} per ${other.unit} × ${other.consumption} ${other.unit}`].filter(Boolean).join(" · "),
+                cents: other.cost_cents,
+              })),
             ...QUOTATION_COST_KEYS.filter((key) => style[`${key}_cents`] > 0).map((key) => ({
               label: COST_LABELS[key],
               note: key === "extra" ? (style.extra_label ?? "") : "",
@@ -87,8 +102,9 @@ export function QuotationStyles({ quotation }: { quotation: Quotation }) {
                 <summary className="cursor-pointer px-4 py-2 text-xs font-medium text-denim-600 select-none hover:underline">How the price is made</summary>
                 <table className="mx-4 mb-3 w-[calc(100%-2rem)] text-sm">
                   <tbody>
-                    {lines.map((line) => (
-                      <tr key={line.label} className="border-b border-dashed last:border-b-0">
+                    {lines.map((line, lineIndex) => (
+                      // A part can share a cost's name ("Embroidery"), so the position keeps the keys apart.
+                      <tr key={`${lineIndex}-${line.label}`} className="border-b border-dashed last:border-b-0">
                         <td className="py-1 pr-3">
                           {line.label}
                           {line.note ? <span className="ml-2 text-xs text-muted-foreground">{line.note}</span> : null}

@@ -10,6 +10,15 @@ import type { FabricUnit, Quotation, QuotationCostKey, QuotationStatus } from "@
 
 /* Admin → Quotations: styles costed per piece for buyers who sent artwork and asked for prices (sales staff and admins). */
 
+/** A part of the style in another fabric (a polo's collar in 2×2 rib), as typed: the rate in rupees. */
+export type OtherFabricInput = {
+  part: string;
+  fabric: string;
+  rate: string;
+  unit: FabricUnit;
+  consumption: string;
+};
+
 /** A style as the form sends it: everything as typed, amounts in rupees. */
 export type QuotationStyleInput = {
   article_no: string;
@@ -22,6 +31,7 @@ export type QuotationStyleInput = {
   fabric_rate: string;
   fabric_unit: FabricUnit;
   fabric_consumption: string;
+  other_fabrics: OtherFabricInput[];
   extra_label: string;
   profit_type: "percent" | "amount";
   profit_percent: string;
@@ -43,9 +53,12 @@ function buyer(form: FormData): Record<string, string | null> {
   };
 }
 
-/** The API's name of a style field → the form's (styles.0.cutting_cents → styles.0.cutting). */
+/**
+ * The API's name of a style field → the form's (styles.0.cutting_cents → styles.0.cutting,
+ * styles.0.other_fabrics.1.rate_cents → styles.0.other_fabrics.1.rate).
+ */
 function formField(name: string): string {
-  return name.replace(/^(styles\.\d+)\.profit_cents$/, "$1.profit_amount").replace(/^(styles\.\d+\.[a-z_]+)_cents$/, "$1");
+  return name.replace(/^(styles\.\d+)\.profit_cents$/, "$1.profit_amount").replace(/^(styles\.\d+(?:\.other_fabrics\.\d+)?\.[a-z_]+)_cents$/, "$1");
 }
 
 /** Creates (id null) or saves a quotation, then opens its page. */
@@ -72,6 +85,13 @@ export async function saveQuotation(id: number | null, _previous: FormState, for
       fabric_rate_cents: rupees(style.fabric_rate, at("fabric_rate")),
       fabric_unit: style.fabric_unit,
       fabric_consumption: cleanText(style.fabric_consumption),
+      other_fabrics: (style.other_fabrics ?? []).map((other, line) => ({
+        part: cleanText(other.part),
+        fabric: cleanText(other.fabric),
+        rate_cents: rupees(other.rate, at(`other_fabrics.${line}.rate`)),
+        unit: other.unit,
+        consumption: cleanText(other.consumption),
+      })),
       ...Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [`${key}_cents`, rupees(style[key], at(key))])),
       extra_label: cleanText(style.extra_label),
       profit_type: style.profit_type,

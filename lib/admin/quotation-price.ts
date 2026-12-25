@@ -5,7 +5,8 @@ import type { QuotationCostKey } from "@/lib/admin/types";
  * the figures the PDF will print. Whole paisa and cents, halves rounded up, and decimals read as text, so no
  * floating-point error creeps in:
  *
- *   fabric = rate × consumption · cost = fabric + the other costs · profit = % of the cost, or an amount
+ *   fabric = rate × consumption, for the main fabric and each other part's (a polo's collar), each to the paisa
+ *   cost = the fabrics + the other costs · profit = % of the cost, or an amount
  *   price = cost + profit + shipping (no profit on the shipping) → in rupees to the rupee, or ÷ the exchange rate to
  *   the cent
  */
@@ -34,9 +35,16 @@ export function centsToText(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
 }
 
+/** A fabric's cost per piece: the rate (paisa per metre, yard or kg) × the consumption ("1.35"), to the paisa. */
+export function fabricCost(rateCents: number, consumption: string): number {
+  return Math.floor((rateCents * scaled(consumption, 3) + 500) / 1000);
+}
+
 export type StylePriceInput = {
   fabricRateCents: number;
   fabricConsumption: string;
+  /** Fabrics of other parts (a polo's collar, a hoodie's hood), each costed like the main fabric. */
+  otherFabrics?: { rateCents: number; consumption: string }[];
   costs: Record<QuotationCostKey, number>;
   profitType: "percent" | "amount";
   profitPercent: string;
@@ -45,11 +53,23 @@ export type StylePriceInput = {
   shippingCents: number;
 };
 
-export type StylePrice = { fabricCostCents: number; costCents: number; profitCents: number; priceCents: number; unitPriceCents: number };
+export type StylePrice = {
+  /** The main fabric's. */
+  fabricCostCents: number;
+  /** Each other fabric's, in order. */
+  otherFabricCostsCents: number[];
+  /** Every cost, the other fabrics included. */
+  costCents: number;
+  profitCents: number;
+  priceCents: number;
+  unitPriceCents: number;
+};
 
 export function stylePrice(style: StylePriceInput, currency: string, exchangeRate: string | null): StylePrice {
-  const fabric = Math.floor((style.fabricRateCents * scaled(style.fabricConsumption, 3) + 500) / 1000);
-  const cost = QUOTATION_COST_KEYS.reduce((sum, key) => sum + (style.costs[key] || 0), fabric);
+  const fabric = fabricCost(style.fabricRateCents, style.fabricConsumption);
+  const others = (style.otherFabrics ?? []).map((other) => fabricCost(other.rateCents, other.consumption));
+  const fabrics = others.reduce((sum, cents) => sum + cents, fabric);
+  const cost = QUOTATION_COST_KEYS.reduce((sum, key) => sum + (style.costs[key] || 0), fabrics);
   const profit = style.profitType === "amount" ? style.profitCents : Math.floor((cost * scaled(style.profitPercent, 2) + 5000) / 10000);
   const price = cost + profit + style.shippingCents;
   let unit: number;
@@ -59,7 +79,7 @@ export function stylePrice(style: StylePriceInput, currency: string, exchangeRat
     const rate = scaled(exchangeRate ?? "", 4);
     unit = rate > 0 ? Math.floor((price * 20000 + rate) / (2 * rate)) : 0;
   }
-  return { fabricCostCents: fabric, costCents: cost, profitCents: profit, priceCents: price, unitPriceCents: unit };
+  return { fabricCostCents: fabric, otherFabricCostsCents: others, costCents: cost, profitCents: profit, priceCents: price, unitPriceCents: unit };
 }
 
 const wholeRupees = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });

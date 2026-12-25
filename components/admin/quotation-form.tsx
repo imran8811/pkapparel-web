@@ -8,16 +8,18 @@ import { BuyerSearch, PartyFields } from "@/components/admin/invoice-form";
 import { Panel } from "@/components/admin/page-parts";
 import { inputClass } from "@/components/admin/styles";
 import { Button } from "@/components/ui/button";
-import { saveQuotation, type QuotationStyleInput } from "@/lib/admin/actions/quotations";
+import { saveQuotation, type OtherFabricInput, type QuotationStyleInput } from "@/lib/admin/actions/quotations";
 import { amountToCents, centsToText, formatPaisa, profitShare, QUOTATION_COST_KEYS, scaled, stylePrice, type StylePrice } from "@/lib/admin/quotation-price";
-import type { InvoiceParty, Quotation, QuotationCostKey, QuotationDefaults, QuotationStyle } from "@/lib/admin/types";
+import type { FabricUnit, InvoiceParty, Quotation, QuotationCostKey, QuotationDefaults, QuotationStyle } from "@/lib/admin/types";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Country = { code: string; name: string };
-type StyleRow = QuotationStyleInput & { key: number };
-/** The fields typed as text (the fabric unit and profit type are picked). */
-type TextKey = Exclude<keyof QuotationStyleInput, "fabric_unit" | "profit_type">;
+/** A part of the style in another fabric (a polo's collar), as typed. */
+type OtherFabricRow = OtherFabricInput & { key: number };
+type StyleRow = Omit<QuotationStyleInput, "other_fabrics"> & { key: number; other_fabrics: OtherFabricRow[] };
+/** The fields typed as text (the fabric unit and profit type are picked; the other fabrics are a list of their own). */
+type TextKey = Exclude<keyof QuotationStyleInput, "fabric_unit" | "profit_type" | "other_fabrics">;
 
 /** Where a new quotation starts from: a buyer account (?customer=) or a quote request (?inquiry=). */
 export type QuotationStart = {
@@ -28,6 +30,11 @@ export type QuotationStart = {
 
 const EMPTY_PARTY: InvoiceParty = { company: null, contact_name: null, email: null, phone: null, address: null, country_code: "", tax_id: null };
 const MAX_STYLES = 50;
+/** Parts in another fabric per style, besides the main one (the API's limit). */
+const MAX_OTHER_FABRICS = 10;
+/** Parts often made in another fabric, suggested while typing (same names give one row on the costing sheet). */
+const PART_SUGGESTIONS = ["Collar", "Collar and cuffs", "Cuffs and waistband", "Hood", "Hood lining", "Placket", "Pocketing", "Lining"];
+const PARTS_LIST = "quotation-fabric-parts";
 
 let nextKey = 1;
 
@@ -46,6 +53,7 @@ function emptyRow(): StyleRow {
     fabric_rate: "",
     fabric_unit: "m",
     fabric_consumption: "",
+    other_fabrics: [],
     ...costs(() => ""),
     extra_label: "",
     profit_type: "percent",
@@ -68,6 +76,15 @@ function rowFromStyle(style: QuotationStyle): StyleRow {
     fabric_rate: centsToText(style.fabric_rate_cents),
     fabric_unit: style.fabric_unit,
     fabric_consumption: style.fabric_consumption === "0" ? "" : style.fabric_consumption,
+    // None from an API older than this form.
+    other_fabrics: (style.other_fabrics ?? []).map((other) => ({
+      key: nextKey++,
+      part: other.part,
+      fabric: other.fabric ?? "",
+      rate: centsToText(other.rate_cents),
+      unit: other.unit,
+      consumption: other.consumption === "0" ? "" : other.consumption,
+    })),
     ...costs((key) => centsToText(style[`${key}_cents`])),
     extra_label: style.extra_label ?? "",
     profit_type: style.profit_type,
@@ -89,6 +106,7 @@ function rowPrice(row: StyleRow, currency: string, rate: string): StylePrice {
     {
       fabricRateCents: amountToCents(row.fabric_rate) ?? 0,
       fabricConsumption: row.fabric_consumption,
+      otherFabrics: row.other_fabrics.map((other) => ({ rateCents: amountToCents(other.rate) ?? 0, consumption: other.consumption })),
       costs: Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [key, amountToCents(row[key]) ?? 0])) as Record<QuotationCostKey, number>,
       profitType: row.profit_type,
       profitPercent: row.profit_percent,
@@ -272,18 +290,24 @@ function StylesEditor({
       next.splice(index + by, 0, row);
       return next;
     });
-  // A copy for a similar style: the same costs, a new article no. to type.
+  // A copy for a similar style: the same costs and other fabrics, a new article no. to type.
   const copy = (index: number) =>
     setRows((current) => {
       const next = [...current];
-      next.splice(index + 1, 0, { ...current[index], key: nextKey++, article_no: "" });
+      const source = current[index];
+      next.splice(index + 1, 0, { ...source, key: nextKey++, article_no: "", other_fabrics: source.other_fabrics.map((other) => ({ ...other, key: nextKey++ })) });
       return next;
     });
 
   return (
     <div className="grid gap-4">
-      {/* The rows without their React keys. */}
+      {/* The rows and their other fabrics, without their React keys. */}
       <input type="hidden" name="styles" value={JSON.stringify(rows, (name, value: unknown) => (name === "key" ? undefined : value))} />
+      <datalist id={PARTS_LIST}>
+        {PART_SUGGESTIONS.map((part) => (
+          <option key={part} value={part} />
+        ))}
+      </datalist>
       {rows.map((row, index) => (
         <StyleCard
           key={row.key}
@@ -349,6 +373,16 @@ function StyleCard({
   const field = (name: TextKey) => ({ value: row[name], onChange: (value: string) => onChange({ [name]: value } as Partial<StyleRow>), error: error(name) });
   const title = [row.article_no, row.description].filter(Boolean).join(" · ");
   const unit = row.fabric_unit;
+  const others = row.other_fabrics;
+  // The part just added, so its name can be typed straight away.
+  const [added, setAdded] = useState<number | null>(null);
+  const changeOther = (key: number, changes: Partial<OtherFabricRow>) => onChange({ other_fabrics: others.map((other) => (other.key === key ? { ...other, ...changes } : other)) });
+  const addOther = () => {
+    const key = nextKey++;
+    setAdded(key);
+    // In the main fabric's unit: a knit's rib is bought by the kg like the knit, jeans' pocketing by the metre.
+    onChange({ other_fabrics: [...others, { key, part: "", fabric: "", rate: "", unit, consumption: "" }] });
+  };
 
   return (
     <section aria-labelledby={`style-${row.key}`} className="overflow-hidden rounded-2xl border bg-white">
@@ -388,24 +422,45 @@ function StyleCard({
           <div className="grid content-start gap-5">
             <fieldset>
               <legend className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Fabric</legend>
-              <div className="mt-2 grid grid-cols-2 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_5.5rem_minmax(0,1fr)_auto]">
+              {others.length > 0 ? <p className="mt-2 text-sm font-medium">Body</p> : null}
+              <div className={cn("grid grid-cols-2 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_5.5rem_minmax(0,1fr)_auto]", others.length > 0 ? "mt-1" : "mt-2")}>
                 <Cell label="Rate (Rs)" placeholder="e.g. 850" inputMode="decimal" {...field("fabric_rate")} />
-                <label className="grid gap-1 text-xs text-muted-foreground">
-                  <span>Per</span>
-                  <select value={unit} onChange={(event) => onChange({ fabric_unit: event.target.value as StyleRow["fabric_unit"] })} className={cn(inputClass, "text-foreground")}>
-                    {defaults.fabric_units.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <UnitSelect value={unit} units={defaults.fabric_units} onChange={(value) => onChange({ fabric_unit: value })} />
                 <Cell label={`Consumption (${unit} per piece)`} placeholder="e.g. 1.35" inputMode="decimal" {...field("fabric_consumption")} />
                 <p className="col-span-2 self-center text-sm text-muted-foreground sm:col-span-1 sm:pt-5">
                   = <strong className="text-foreground tabular-nums">{formatPaisa(price.fabricCostCents)}</strong>
                 </p>
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground">Rate × consumption. Leave both empty when the buyer supplies the fabric (CMT).</p>
+
+              {others.length > 0 ? (
+                <ul className="mt-3 grid gap-3">
+                  {others.map((other, line) => (
+                    <li key={other.key}>
+                      <OtherFabricCard
+                        other={other}
+                        cost={price.otherFabricCostsCents[line] ?? 0}
+                        units={defaults.fabric_units}
+                        error={(name) => error(`other_fabrics.${line}.${name}`)}
+                        autoFocus={other.key === added}
+                        onChange={(changes) => changeOther(other.key, changes)}
+                        onRemove={() => onChange({ other_fabrics: others.filter((o) => o.key !== other.key) })}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {error("other_fabrics") ? <p className="mt-2 text-sm text-destructive">{error("other_fabrics")}</p> : null}
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <Button type="button" variant="outline" size="xs" onClick={addOther} disabled={others.length >= MAX_OTHER_FABRICS}>
+                  <PlusIcon /> Add another fabric
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  {others.length > 0
+                    ? "The buyer’s quotation shows each part’s fabric, e.g. “Collar: Rib 2×2”, never its rate or cost."
+                    : "For a part in a different fabric, e.g. a polo’s collar in 2×2 rib, or a hoodie’s hood."}
+                </p>
+              </div>
             </fieldset>
 
             <fieldset>
@@ -476,12 +531,14 @@ function PriceSummary({ price, row, currency, rate, error }: { price: StylePrice
   const missingRate = currency !== "PKR" && scaled(cleanRate(rate), 4) === 0;
   const share = profitShare(price.profitCents, price.costCents);
   const shipping = price.priceCents - price.costCents - price.profitCents;
+  // The main fabric and the other parts' fabrics together.
+  const fabrics = price.otherFabricCostsCents.reduce((sum, cents) => sum + cents, price.fabricCostCents);
 
   return (
     <div className="grid h-fit gap-3 rounded-xl bg-white p-4 shadow-[inset_0_0_0_1px_var(--color-cotton-200)] lg:sticky lg:top-4">
       <dl className="grid gap-1.5 text-sm">
-        <SummaryRow label="Fabric" value={rupees(price.fabricCostCents)} />
-        <SummaryRow label="Other costs" value={rupees(price.costCents - price.fabricCostCents)} />
+        <SummaryRow label="Fabric" value={rupees(fabrics)} />
+        <SummaryRow label="Other costs" value={rupees(price.costCents - fabrics)} />
         <div className="border-t border-denim-900/15 pt-1.5">
           <SummaryRow label="Total cost" value={rupees(price.costCents)} strong />
         </div>
@@ -506,6 +563,76 @@ function PriceSummary({ price, row, currency, rate, error }: { price: StylePrice
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
+  );
+}
+
+/** A part of the style in another fabric: its name and fabric (printed for the buyer), then rate × consumption. */
+function OtherFabricCard({
+  other,
+  cost,
+  units,
+  error,
+  autoFocus,
+  onChange,
+  onRemove,
+}: {
+  other: OtherFabricRow;
+  cost: number;
+  units: QuotationDefaults["fabric_units"];
+  error: (field: string) => string | undefined;
+  autoFocus: boolean;
+  onChange: (changes: Partial<OtherFabricRow>) => void;
+  onRemove: () => void;
+}) {
+  const field = (name: "part" | "fabric" | "rate" | "consumption") => ({
+    value: other[name],
+    onChange: (value: string) => onChange({ [name]: value } as Partial<OtherFabricRow>),
+    error: error(name),
+  });
+  const part = other.part.trim();
+
+  return (
+    <div className="relative grid gap-3 rounded-lg border border-cotton-200 bg-white p-3 pr-12">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={part ? `Remove the ${part.toLowerCase()} fabric` : "Remove this fabric"}
+        title="Remove"
+        onClick={onRemove}
+        className="absolute top-2 right-2 text-muted-foreground"
+      >
+        <XIcon />
+      </Button>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
+        {/* Focused only when just added by a click, to type its name. */}
+        <Cell label="Part" placeholder="e.g. Collar" list={PARTS_LIST} maxLength={60} autoFocus={autoFocus} {...field("part")} />
+        <Cell label="Fabric" placeholder="e.g. Rib 2×2" maxLength={200} {...field("fabric")} />
+      </div>
+      <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_5.5rem_minmax(0,1fr)_auto]">
+        <Cell label="Rate (Rs)" placeholder="e.g. 950" inputMode="decimal" {...field("rate")} />
+        <UnitSelect value={other.unit} units={units} onChange={(unit) => onChange({ unit })} />
+        <Cell label={`Consumption (${other.unit} per piece)`} placeholder="e.g. 0.035" inputMode="decimal" {...field("consumption")} />
+        <p className="col-span-2 self-center text-sm text-muted-foreground sm:col-span-1 sm:pt-5">
+          = <strong className="text-foreground tabular-nums">{formatPaisa(cost)}</strong>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function UnitSelect({ value, units, onChange }: { value: FabricUnit; units: QuotationDefaults["fabric_units"]; onChange: (unit: FabricUnit) => void }) {
+  return (
+    <label className="grid gap-1 text-xs text-muted-foreground">
+      <span>Per</span>
+      <select value={value} onChange={(event) => onChange(event.target.value as FabricUnit)} className={cn(inputClass, "text-foreground")}>
+        {units.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

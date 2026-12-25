@@ -541,6 +541,20 @@ export type FabricUnit = "m" | "yd" | "kg";
 /** The costs per piece after the fabric, in the costing sheet's order. */
 export type QuotationCostKey = "cutting" | "stitching" | "washing" | "packing" | "printing" | "embroidery" | "accessories" | "overhead" | "extra";
 
+/** A part of a style in another fabric than the main one (a polo's collar in 2×2 rib, a hoodie's hood), as saved. */
+export type QuotationOtherFabric = {
+  /** "Collar": one line per part. */
+  part: string;
+  /** "Rib 2×2": printed on the buyer's quotation, like the main fabric. */
+  fabric: string | null;
+  rate_cents: number;
+  unit: FabricUnit;
+  /** Per piece, as typed: "0.035"; "0" when the fabric costs nothing (e.g. the buyer supplies it). */
+  consumption: string;
+  /** Rate × consumption, in paisa. */
+  cost_cents: number;
+};
+
 /** A style as saved: what staff typed (rupee amounts in paisa) and the prices the API worked out. */
 export type QuotationStyle = {
   article_no: string | null;
@@ -554,7 +568,9 @@ export type QuotationStyle = {
   fabric_unit: FabricUnit;
   /** Per piece, as typed: "1.35". */
   fabric_consumption: string;
+  /** The main fabric's cost; the cost includes the other fabrics too. */
   fabric_cost_cents: number;
+  other_fabrics: QuotationOtherFabric[];
   extra_label: string | null;
   /** Shipping per piece, added after the profit (no profit is charged on it). */
   shipping_cents: number;
