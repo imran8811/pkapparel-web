@@ -555,6 +555,16 @@ export type QuotationOtherFabric = {
   cost_cents: number;
 };
 
+/** One accessory of a style (brand label, hang tag, carton box…), as saved. */
+export type StyleAccessory = {
+  name: string;
+  /** Per piece, in paisa. */
+  cents: number;
+  /** A carton box: the price of one carton in paisa and the pieces in it; null for the other items. */
+  carton_cents: number | null;
+  carton_pieces: number | null;
+};
+
 /** A style as saved: what staff typed (rupee amounts in paisa) and the prices the API worked out. */
 export type QuotationStyle = {
   article_no: string | null;
@@ -571,6 +581,8 @@ export type QuotationStyle = {
   /** The main fabric's cost; the cost includes the other fabrics too. */
   fabric_cost_cents: number;
   other_fabrics: QuotationOtherFabric[];
+  /** One by one; accessories_cents is their total. Empty when the style has only the total, missing from an older API. */
+  accessories?: StyleAccessory[];
   extra_label: string | null;
   /** Shipping per piece, added after the profit (no profit is charged on it). */
   shipping_cents: number;
@@ -641,6 +653,8 @@ export type SavedPriceDefaults = {
   consumption: string;
   /** Fabric per piece in the big sizes. */
   big_consumption: string;
+  /** As in a quotation's style; missing from defaults saved before the items were listed. */
+  accessories?: StyleAccessory[];
   extra_label: string | null;
   profit_type: "percent" | "amount";
   profit_percent: string | null;

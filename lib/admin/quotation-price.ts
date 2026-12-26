@@ -13,6 +13,10 @@ import type { QuotationCostKey } from "@/lib/admin/types";
 
 export const QUOTATION_COST_KEYS: QuotationCostKey[] = ["cutting", "stitching", "washing", "packing", "printing", "embroidery", "accessories", "overhead", "extra"];
 
+/** The costs typed as one amount: all but the accessories, which are listed one by one (lib/admin/accessories.ts). */
+export type SingleCostKey = Exclude<QuotationCostKey, "accessories">;
+export const SINGLE_COST_KEYS = QUOTATION_COST_KEYS.filter((key): key is SingleCostKey => key !== "accessories");
+
 /** "1.35" with 3 places → 1350: a decimal typed in, as a whole number of its smallest unit (half up); 0 when not a number. */
 export function scaled(value: string, places: number): number {
   const match = /^(\d*)(?:\.(\d*))?$/.exec(value.trim());

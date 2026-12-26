@@ -4,6 +4,7 @@ import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } fro
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PlusIcon, RotateCcwIcon, SaveIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { AccessoriesFields } from "@/components/admin/accessories-fields";
 import { AdminForm, FormError, SubmitButton, useAdminForm } from "@/components/admin/form";
 import { Panel } from "@/components/admin/page-parts";
 import { inputClass } from "@/components/admin/styles";
@@ -30,7 +31,8 @@ import {
   type PriceValues,
   type SizeGroup,
 } from "@/lib/admin/price-calculation";
-import { formatPaisa, profitShare, scaled, type StylePrice } from "@/lib/admin/quotation-price";
+import { accessoriesTotal } from "@/lib/admin/accessories";
+import { formatPaisa, profitShare, scaled, type SingleCostKey, type StylePrice } from "@/lib/admin/quotation-price";
 import { formatDay } from "@/lib/admin/time";
 import type { FabricUnit, QuotationCostKey, SavedPriceDefaults } from "@/lib/admin/types";
 import { formatMoney } from "@/lib/format";
@@ -113,6 +115,7 @@ export function PriceCalculator({ initialProduct, saved, saveAccess, options }: 
               <SizesPanel values={values} onChange={change} />
               <FabricPanel values={values} units={options.fabricUnits} onChange={change} />
               <CostsPanel values={values} costs={options.costs} onChange={change} />
+              <AccessoriesPanel values={values} onChange={change} />
               <ProfitPanel values={values} onChange={change} />
               <PriceBar groups={groups} prices={prices} currency={currency} missingRate={missingRate} />
             </div>
@@ -437,7 +440,7 @@ function CostsPanel({ values, costs, onChange }: { values: PriceValues; costs: O
     <Panel title="Costs per piece (Rs)" description="The same for every size.">
       <div className="@container grid gap-4">
         <div className="grid grid-cols-2 gap-3 @md:grid-cols-3">
-          {costs.map(({ key, label }) => (
+          {costs.filter((cost): cost is { key: SingleCostKey; label: string } => cost.key !== "accessories").map(({ key, label }) => (
             <Cell key={key} label={label} name={key} check="amount" inputMode="decimal" placeholder="0" value={values[key]} onChange={(typed) => onChange({ [key]: typed })} error={state.fields?.[key]} />
           ))}
         </div>
@@ -453,9 +456,21 @@ function CostsPanel({ values, costs, onChange }: { values: PriceValues; costs: O
           />
         ) : null}
         <p className="text-sm text-muted-foreground">
-          Together: <strong className="font-semibold text-foreground tabular-nums">{formatPaisa(price.costCents)}</strong> per piece, without the fabric.
+          Together: <strong className="font-semibold text-foreground tabular-nums">{formatPaisa(price.costCents - accessoriesTotal(values.accessories))}</strong> per piece, without the fabric and accessories.
         </p>
       </div>
+    </Panel>
+  );
+}
+
+/* Accessories ---------------------------------------------------------------------------------------------------- */
+
+function AccessoriesPanel({ values, onChange }: { values: PriceValues; onChange: (changes: Partial<PriceValues>) => void }) {
+  const { state } = useAdminForm();
+
+  return (
+    <Panel title="Accessories" description="Rs per piece, the same for every size. All are optional: leave out what this product does not have.">
+      <AccessoriesFields name="accessories" rows={values.accessories} onChange={(accessories) => onChange({ accessories })} error={state.fields?.accessories} />
     </Panel>
   );
 }

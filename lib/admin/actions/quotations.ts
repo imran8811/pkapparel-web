@@ -4,9 +4,10 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { ApiError } from "@/lib/api";
 import { adminApi } from "@/lib/admin/session";
+import { accessoriesBody, type AccessoryRow } from "@/lib/admin/accessories";
 import { errorState, failure, jsonList, number, optional, success, text, type FormState } from "@/lib/admin/forms";
-import { QUOTATION_COST_KEYS, amountToCents } from "@/lib/admin/quotation-price";
-import type { FabricUnit, Quotation, QuotationCostKey, QuotationStatus } from "@/lib/admin/types";
+import { SINGLE_COST_KEYS, amountToCents, type SingleCostKey } from "@/lib/admin/quotation-price";
+import type { FabricUnit, Quotation, QuotationStatus } from "@/lib/admin/types";
 
 /* Admin → Quotations: styles costed per piece for buyers who sent artwork and asked for prices (sales staff and admins). */
 
@@ -32,13 +33,14 @@ export type QuotationStyleInput = {
   fabric_unit: FabricUnit;
   fabric_consumption: string;
   other_fabrics: OtherFabricInput[];
+  accessories: AccessoryRow[];
   extra_label: string;
   profit_type: "percent" | "amount";
   profit_percent: string;
   profit_amount: string;
   /** Rupees per piece, added after the profit. */
   shipping: string;
-} & Record<QuotationCostKey, string>;
+} & Record<SingleCostKey, string>;
 
 function buyer(form: FormData): Record<string, string | null> {
   const field = (name: string) => optional(form, `buyer.${name}`);
@@ -55,10 +57,13 @@ function buyer(form: FormData): Record<string, string | null> {
 
 /**
  * The API's name of a style field → the form's (styles.0.cutting_cents → styles.0.cutting,
- * styles.0.other_fabrics.1.rate_cents → styles.0.other_fabrics.1.rate).
+ * styles.0.other_fabrics.1.rate_cents → styles.0.other_fabrics.1.rate). The accessories have one message for the list.
  */
 function formField(name: string): string {
-  return name.replace(/^(styles\.\d+)\.profit_cents$/, "$1.profit_amount").replace(/^(styles\.\d+(?:\.other_fabrics\.\d+)?\.[a-z_]+)_cents$/, "$1");
+  return name
+    .replace(/^(styles\.\d+\.accessories)[._].*$/, "$1")
+    .replace(/^(styles\.\d+)\.profit_cents$/, "$1.profit_amount")
+    .replace(/^(styles\.\d+(?:\.other_fabrics\.\d+)?\.[a-z_]+)_cents$/, "$1");
 }
 
 /** Creates (id null) or saves a quotation, then opens its page. */
@@ -73,6 +78,8 @@ export async function saveQuotation(id: number | null, _previous: FormState, for
     const at = (name: string) => `styles.${index}.${name}`;
     const qty = (style.qty ?? "").replace(/[,\s]/g, "");
     if (qty !== "" && !/^\d+$/.test(qty)) fieldErrors[at("qty")] = "Enter a whole number of pieces, or leave it empty.";
+    const accessories = accessoriesBody(style.accessories ?? []);
+    if (accessories.error) fieldErrors[at("accessories")] = accessories.error;
     const cleanText = (value: string | undefined) => value?.trim() || null;
     return {
       article_no: cleanText(style.article_no),
@@ -92,7 +99,10 @@ export async function saveQuotation(id: number | null, _previous: FormState, for
         unit: other.unit,
         consumption: cleanText(other.consumption),
       })),
-      ...Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [`${key}_cents`, rupees(style[key], at(key))])),
+      ...Object.fromEntries(SINGLE_COST_KEYS.map((key) => [`${key}_cents`, rupees(style[key], at(key))])),
+      accessories: accessories.items,
+      // Their total too, for an API that does not know the items yet.
+      accessories_cents: accessories.totalCents,
       extra_label: cleanText(style.extra_label),
       profit_type: style.profit_type,
       profit_percent: style.profit_type === "percent" ? cleanText(style.profit_percent) : null,

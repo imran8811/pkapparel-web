@@ -1,4 +1,5 @@
-import { amountToCents, centsToText, QUOTATION_COST_KEYS, stylePrice, type StylePrice } from "@/lib/admin/quotation-price";
+import { accessoriesBody, accessoriesTotal, accessoryRows, type AccessoryRow } from "@/lib/admin/accessories";
+import { amountToCents, centsToText, SINGLE_COST_KEYS, stylePrice, type SingleCostKey, type StylePrice } from "@/lib/admin/quotation-price";
 import type { FabricUnit, QuotationCostKey, SavedPriceDefaults } from "@/lib/admin/types";
 import { inSentence } from "@/lib/format";
 
@@ -38,13 +39,15 @@ export type PriceValues = {
   consumption: string;
   /** Fabric per piece in the big sizes. */
   big_consumption: string;
+  /** One by one: the fixed list, then the items staff add. */
+  accessories: AccessoryRow[];
   extra_label: string;
   profit_type: "percent" | "amount";
   profit_percent: string;
   profit_amount: string;
   /** Rupees per piece, added after the profit. */
   shipping: string;
-} & Record<QuotationCostKey, string>;
+} & Record<SingleCostKey, string>;
 
 export type PriceProduct = {
   /** "men-jeans-pant": the address (?product=) and the key of its saved defaults. */
@@ -216,7 +219,7 @@ const KINDS: KindStart[] = [
   },
 ];
 
-const costTexts = (make: (key: QuotationCostKey) => string) => Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [key, make(key)])) as Record<QuotationCostKey, string>;
+const costTexts = (make: (key: SingleCostKey) => string) => Object.fromEntries(SINGLE_COST_KEYS.map((key) => [key, make(key)])) as Record<SingleCostKey, string>;
 
 function sizeRun(department: PriceDepartment, kind: KindStart): SizeRun {
   if (department === "boys" || department === "girls") return SIZE_RUNS.kids;
@@ -234,6 +237,8 @@ function startingValues(kind: KindStart, start: DepartmentStart, run: SizeRun): 
     consumption: start.use[0],
     big_consumption: start.use[1],
     ...costTexts((key) => (start.costs[key] ? String(start.costs[key]) : "")),
+    // The estimates are for all accessories together: one amount to replace with the items' own prices.
+    accessories: accessoryRows([], (start.costs.accessories ?? 0) * 100),
     extra_label: "",
     profit_type: "percent",
     profit_percent: STARTING_PROFIT_PERCENT,
@@ -279,6 +284,7 @@ export function valuesFromSaved(saved: SavedPriceDefaults): PriceValues {
     consumption: saved.consumption === "0" ? "" : saved.consumption,
     big_consumption: saved.big_consumption === "0" ? "" : saved.big_consumption,
     ...costTexts((key) => centsToText(saved[`${key}_cents`] ?? 0)),
+    accessories: accessoryRows(saved.accessories, saved.accessories_cents ?? 0),
     extra_label: saved.extra_label ?? "",
     profit_type: saved.profit_type,
     profit_percent: saved.profit_percent ?? "",
@@ -309,6 +315,8 @@ export function defaultsBody(values: PriceValues): { body: Record<string, unknow
     if (paisa === null) errors[field] = "Enter an amount in rupees, e.g. 120 or 85.50.";
     return paisa ?? 0;
   };
+  const accessories = accessoriesBody(Array.isArray(values.accessories) ? values.accessories : []);
+  if (accessories.error) errors.accessories = accessories.error;
   const profitType = values.profit_type === "amount" ? "amount" : "percent";
   const body = {
     sizes: Array.isArray(values.sizes) ? values.sizes.map(String) : [],
@@ -318,7 +326,9 @@ export function defaultsBody(values: PriceValues): { body: Record<string, unknow
     fabric_rate_cents: rupees("fabric_rate"),
     consumption: typed(values.consumption) || null,
     big_consumption: typed(values.big_consumption) || null,
-    ...Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [`${key}_cents`, rupees(key)])),
+    ...Object.fromEntries(SINGLE_COST_KEYS.map((key) => [`${key}_cents`, rupees(key)])),
+    accessories: accessories.items,
+    accessories_cents: accessories.totalCents,
     extra_label: typed(values.extra_label) || null,
     profit_type: profitType,
     profit_percent: profitType === "percent" ? typed(values.profit_percent) || null : null,
@@ -328,8 +338,9 @@ export function defaultsBody(values: PriceValues): { body: Record<string, unknow
   return { body, errors };
 }
 
-/** The API's name of a field → the form's: fabric_rate_cents → fabric_rate, profit_cents → profit_amount. */
+/** The API's name of a field → the form's: fabric_rate_cents → fabric_rate, profit_cents → profit_amount, accessories.1.cents → accessories. */
 export function formField(name: string): string {
+  if (name.startsWith("accessories")) return "accessories";
   return name === "profit_cents" ? "profit_amount" : name.replace(/_cents$/, "");
 }
 
@@ -364,7 +375,7 @@ export function groupPrice(values: PriceValues, consumption: string, currency: s
     {
       fabricRateCents: amountToCents(values.fabric_rate) ?? 0,
       fabricConsumption: consumption,
-      costs: Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [key, amountToCents(values[key]) ?? 0])) as Record<QuotationCostKey, number>,
+      costs: { ...(Object.fromEntries(SINGLE_COST_KEYS.map((key) => [key, amountToCents(values[key]) ?? 0])) as Record<SingleCostKey, number>), accessories: accessoriesTotal(values.accessories) },
       profitType: values.profit_type,
       profitPercent: values.profit_percent,
       profitCents: amountToCents(values.profit_amount) ?? 0,

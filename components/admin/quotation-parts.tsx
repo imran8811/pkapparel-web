@@ -22,7 +22,7 @@ const COST_LABELS: Record<(typeof QUOTATION_COST_KEYS)[number], string> = {
   cutting: "Cutting",
   stitching: "Stitching",
   washing: "Washing",
-  packing: "Packing",
+  packing: "Packing labour",
   printing: "Printing",
   embroidery: "Embroidery",
   accessories: "Accessories",
@@ -48,6 +48,7 @@ export function QuotationStyles({ quotation }: { quotation: Quotation }) {
         {styles.map((style, index) => {
           const share = profitShare(style.profit_cents, style.cost_cents);
           const others = style.other_fabrics ?? [];
+          const accessories = (style.accessories ?? []).filter((item) => item.cents > 0);
           const lines = [
             ...(style.fabric_cost_cents > 0
               ? [
@@ -65,11 +66,15 @@ export function QuotationStyles({ quotation }: { quotation: Quotation }) {
                 note: [other.fabric, `${rupees(other.rate_cents)} per ${other.unit} × ${other.consumption} ${other.unit}`].filter(Boolean).join(" · "),
                 cents: other.cost_cents,
               })),
-            ...QUOTATION_COST_KEYS.filter((key) => style[`${key}_cents`] > 0).map((key) => ({
-              label: COST_LABELS[key],
-              note: key === "extra" ? (style.extra_label ?? "") : "",
-              cents: style[`${key}_cents`],
-            })),
+            ...QUOTATION_COST_KEYS.filter((key) => style[`${key}_cents`] > 0).flatMap((key) =>
+              key === "accessories" && accessories.length > 0
+                ? accessories.map((item) => ({
+                    label: item.name,
+                    note: ["Accessory", item.carton_cents && item.carton_pieces ? `${rupees(item.carton_cents)} per carton ÷ ${item.carton_pieces.toLocaleString("en-US")} pcs` : ""].filter(Boolean).join(" · "),
+                    cents: item.cents,
+                  }))
+                : [{ label: COST_LABELS[key], note: key === "extra" ? (style.extra_label ?? "") : "", cents: style[`${key}_cents`] }],
+            ),
           ];
           return (
             <li key={index} className="rounded-xl border bg-white">

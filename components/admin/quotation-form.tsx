@@ -3,14 +3,16 @@
 import { useState, type ComponentProps, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon, CopyPlusIcon, PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { AccessoriesFields } from "@/components/admin/accessories-fields";
 import { AdminForm, FormError, SelectField, SubmitButton, TextAreaField, TextField, useAdminForm } from "@/components/admin/form";
 import { BuyerSearch, PartyFields } from "@/components/admin/invoice-form";
 import { Panel } from "@/components/admin/page-parts";
 import { inputClass } from "@/components/admin/styles";
 import { Button } from "@/components/ui/button";
 import { saveQuotation, type OtherFabricInput, type QuotationStyleInput } from "@/lib/admin/actions/quotations";
-import { amountToCents, centsToText, formatPaisa, profitShare, QUOTATION_COST_KEYS, scaled, stylePrice, type StylePrice } from "@/lib/admin/quotation-price";
-import type { FabricUnit, InvoiceParty, Quotation, QuotationCostKey, QuotationDefaults, QuotationStyle } from "@/lib/admin/types";
+import { accessoriesTotal, accessoryRows } from "@/lib/admin/accessories";
+import { amountToCents, centsToText, formatPaisa, profitShare, scaled, SINGLE_COST_KEYS, stylePrice, type SingleCostKey, type StylePrice } from "@/lib/admin/quotation-price";
+import type { FabricUnit, InvoiceParty, Quotation, QuotationDefaults, QuotationStyle } from "@/lib/admin/types";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -18,8 +20,8 @@ type Country = { code: string; name: string };
 /** A part of the style in another fabric (a polo's collar), as typed. */
 type OtherFabricRow = OtherFabricInput & { key: number };
 type StyleRow = Omit<QuotationStyleInput, "other_fabrics"> & { key: number; other_fabrics: OtherFabricRow[] };
-/** The fields typed as text (the fabric unit and profit type are picked; the other fabrics are a list of their own). */
-type TextKey = Exclude<keyof QuotationStyleInput, "fabric_unit" | "profit_type" | "other_fabrics">;
+/** The fields typed as text (the fabric unit and profit type are picked; the other fabrics and the accessories are lists). */
+type TextKey = Exclude<keyof QuotationStyleInput, "fabric_unit" | "profit_type" | "other_fabrics" | "accessories">;
 
 /** Where a new quotation starts from: a buyer account (?customer=) or a quote request (?inquiry=). */
 export type QuotationStart = {
@@ -38,7 +40,7 @@ const PARTS_LIST = "quotation-fabric-parts";
 
 let nextKey = 1;
 
-const costs = (make: (key: QuotationCostKey) => string) => Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [key, make(key)])) as Record<QuotationCostKey, string>;
+const costs = (make: (key: SingleCostKey) => string) => Object.fromEntries(SINGLE_COST_KEYS.map((key) => [key, make(key)])) as Record<SingleCostKey, string>;
 
 function emptyRow(): StyleRow {
   return {
@@ -55,6 +57,7 @@ function emptyRow(): StyleRow {
     fabric_consumption: "",
     other_fabrics: [],
     ...costs(() => ""),
+    accessories: accessoryRows([], 0),
     extra_label: "",
     profit_type: "percent",
     profit_percent: "",
@@ -86,6 +89,7 @@ function rowFromStyle(style: QuotationStyle): StyleRow {
       consumption: other.consumption === "0" ? "" : other.consumption,
     })),
     ...costs((key) => centsToText(style[`${key}_cents`])),
+    accessories: accessoryRows(style.accessories, style.accessories_cents),
     extra_label: style.extra_label ?? "",
     profit_type: style.profit_type,
     profit_percent: style.profit_percent ?? "",
@@ -107,7 +111,7 @@ function rowPrice(row: StyleRow, currency: string, rate: string): StylePrice {
       fabricRateCents: amountToCents(row.fabric_rate) ?? 0,
       fabricConsumption: row.fabric_consumption,
       otherFabrics: row.other_fabrics.map((other) => ({ rateCents: amountToCents(other.rate) ?? 0, consumption: other.consumption })),
-      costs: Object.fromEntries(QUOTATION_COST_KEYS.map((key) => [key, amountToCents(row[key]) ?? 0])) as Record<QuotationCostKey, number>,
+      costs: { ...(Object.fromEntries(SINGLE_COST_KEYS.map((key) => [key, amountToCents(row[key]) ?? 0])) as Record<SingleCostKey, number>), accessories: accessoriesTotal(row.accessories) },
       profitType: row.profit_type,
       profitPercent: row.profit_percent,
       profitCents: amountToCents(row.profit_amount) ?? 0,
@@ -466,13 +470,19 @@ function StyleCard({
             <fieldset>
               <legend className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Costs per piece (Rs)</legend>
               <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-                {defaults.costs.map(({ key, label }) => (
+                {defaults.costs.filter((cost): cost is { key: SingleCostKey; label: string } => cost.key !== "accessories").map(({ key, label }) => (
                   <Cell key={key} label={label} placeholder="0" inputMode="decimal" {...field(key)} />
                 ))}
               </div>
               {row.extra || row.extra_label ? (
                 <Cell label="The extra cost is for" placeholder="e.g. lab testing (shown on the costing sheet)" maxLength={60} className="mt-3" {...field("extra_label")} />
               ) : null}
+            </fieldset>
+
+            <fieldset>
+              <legend className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Accessories (Rs per piece)</legend>
+              <p className="mt-1.5 mb-2 text-xs text-muted-foreground">All are optional: leave out what this style does not have.</p>
+              <AccessoriesFields name={`styles.${index}.accessories`} rows={row.accessories} onChange={(accessories) => onChange({ accessories })} error={error("accessories")} />
             </fieldset>
 
             <fieldset>
